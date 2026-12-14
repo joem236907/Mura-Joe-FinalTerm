@@ -492,6 +492,109 @@ for gene_9176 across cancer types, with PRAD showing much higher median
 expression while the other four cancer types overlap.</p>
 </div>
 </div>
+<div id="part-3-functions-loops-and-summary-tables" class="section level2">
+<h2>Part 3: Functions, Loops, and Summary Tables</h2>
+<div id="expression-categorization-function" class="section level3">
+<h3>3.1 Expression Categorization Function</h3>
+<pre class="r"><code>expression_category &lt;- function(x) {
+  if(!is.numeric(x) || length(x) != 1) {
+    stop(&quot;Input &#39;x&#39; must be a single numeric value.&quot;) 
+    }
+  if(is.na(x)) {
+    return(NA_character_)
+  }
+  if(!is.finite(x) || x &lt; 0) {
+    stop(&quot;Input &#39;x&#39; must be finite and non-negative.&quot;)
+  }
+  if (x &lt; 5) {
+    return(&quot;low&quot;)
+  } else if (x &lt; 10) {
+    return(&quot;medium&quot;)
+  } else {
+    return(&quot;high&quot;)
+  }
+}</code></pre>
+<pre class="r"><code>tests &lt;- list(0, 4.99, 5, 9.99, 10, 20, NA_real_)
+sapply(tests, expression_category)</code></pre>
+<pre><code>## [1] &quot;low&quot;    &quot;low&quot;    &quot;medium&quot; &quot;medium&quot; &quot;high&quot;   &quot;high&quot;   NA</code></pre>
+<pre class="r"><code>try(expression_category(-1))</code></pre>
+<pre><code>## Error in expression_category(-1) : 
+##   Input &#39;x&#39; must be finite and non-negative.</code></pre>
+<pre class="r"><code>try(expression_category(Inf))</code></pre>
+<pre><code>## Error in expression_category(Inf) : 
+##   Input &#39;x&#39; must be finite and non-negative.</code></pre>
+<pre class="r"><code>try(expression_category(&quot;five&quot;))</code></pre>
+<pre><code>## Error in expression_category(&quot;five&quot;) : 
+##   Input &#39;x&#39; must be a single numeric value.</code></pre>
+<pre class="r"><code>try(expression_category(c(1,2)))</code></pre>
+<pre><code>## Error in expression_category(c(1, 2)) : 
+##   Input &#39;x&#39; must be a single numeric value.</code></pre>
+</div>
+<div id="sample-filtration" class="section level3">
+<h3>3.2 Sample Filtration</h3>
+<pre class="r"><code>top1_vals &lt;- data[, top1]
+n_samples &lt;- nrow(data)
+expr_cat &lt;- character(n_samples)
+
+for(i in seq_len(n_samples)) {
+  expr_cat[i] &lt;- expression_category(top1_vals[i])
+}
+
+sample_summary &lt;- data.frame(
+  sample_id = rownames(data),
+  cancer_type = labels[, 1],
+  expression_value = top1_vals,
+  expression_category = expr_cat
+)
+
+high_samples &lt;- sample_summary[
+  !is.na(sample_summary$expression_category) &amp; sample_summary$expression_category == &quot;high&quot;,
+]
+
+write.csv(high_samples, &quot;results/high_expression_samples.csv&quot;, row.names = FALSE)</code></pre>
+</div>
+<div id="group-and-summarize" class="section level3">
+<h3>3.3 Group and Summarize</h3>
+<pre class="r"><code>cat_levels &lt;- c(&quot;low&quot;, &quot;medium&quot;, &quot;high&quot;)
+cancer_levels &lt;- sort(unique(labels[, 1]))
+
+cat_counts &lt;- as.data.frame(
+  table(
+    cancer_type = factor(sample_summary$cancer_type, levels = cancer_levels), expression_category = factor(sample_summary$expression_category, levels = cat_levels)
+  )
+)
+colnames(cat_counts)[3] &lt;- &quot;count&quot;
+cat_counts</code></pre>
+<pre><code>##    cancer_type expression_category count
+## 1         BRCA                 low   283
+## 2         COAD                 low    67
+## 3         KIRC                 low   143
+## 4         LUAD                 low   140
+## 5         PRAD                 low     0
+## 6         BRCA              medium    14
+## 7         COAD              medium    11
+## 8         KIRC              medium     3
+## 9         LUAD              medium     1
+## 10        PRAD              medium     0
+## 11        BRCA                high     3
+## 12        COAD                high     0
+## 13        KIRC                high     0
+## 14        LUAD                high     0
+## 15        PRAD                high   136</code></pre>
+<pre class="r"><code>write.csv(cat_counts, &quot;results/expression_category_counts.csv&quot;, row.names = FALSE)
+
+overall_counts &lt;- table(factor(sample_summary$expression_category, levels = cat_levels))
+overall_counts</code></pre>
+<pre><code>## 
+##    low medium   high 
+##    633     29    139</code></pre>
+<p>Across all 801 samples for gene_9176, there are 633 samples in
+<code>&quot;low&quot;</code>, 29 in <code>&quot;medium&quot;</code>, and 139 in
+<code>&quot;high&quot;</code>. These cutoffs are programming rules rather than
+validated biological or clinical boundaries, because baseline expression
+scales vary across genes and datasets.</p>
+</div>
+</div>
 
 
 

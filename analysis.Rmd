@@ -143,3 +143,81 @@ p_box
 ```
 
 The boxplot shows clear differences in median and interquartile range for `r top1` across cancer types, with PRAD showing much higher median expression while the other four cancer types overlap.
+
+## Part 3: Functions, Loops, and Summary Tables
+
+### 3.1 Expression Categorization Function
+```{r function}
+expression_category <- function(x) {
+  if(!is.numeric(x) || length(x) != 1) {
+    stop("Input 'x' must be a single numeric value.") 
+    }
+  if(is.na(x)) {
+    return(NA_character_)
+  }
+  if(!is.finite(x) || x < 0) {
+    stop("Input 'x' must be finite and non-negative.")
+  }
+  if (x < 5) {
+    return("low")
+  } else if (x < 10) {
+    return("medium")
+  } else {
+    return("high")
+  }
+}
+```
+
+```{r function check}
+tests <- list(0, 4.99, 5, 9.99, 10, 20, NA_real_)
+sapply(tests, expression_category)
+
+try(expression_category(-1))
+try(expression_category(Inf))
+try(expression_category("five"))
+try(expression_category(c(1,2)))
+```
+
+### 3.2 Sample Filtration
+```{r for loop filter}
+top1_vals <- data[, top1]
+n_samples <- nrow(data)
+expr_cat <- character(n_samples)
+
+for(i in seq_len(n_samples)) {
+  expr_cat[i] <- expression_category(top1_vals[i])
+}
+
+sample_summary <- data.frame(
+  sample_id = rownames(data),
+  cancer_type = labels[, 1],
+  expression_value = top1_vals,
+  expression_category = expr_cat
+)
+
+high_samples <- sample_summary[
+  !is.na(sample_summary$expression_category) & sample_summary$expression_category == "high",
+]
+
+write.csv(high_samples, "results/high_expression_samples.csv", row.names = FALSE)
+```
+
+### 3.3 Group and Summarize
+```{r group summarize}
+cat_levels <- c("low", "medium", "high")
+cancer_levels <- sort(unique(labels[, 1]))
+
+cat_counts <- as.data.frame(
+  table(
+    cancer_type = factor(sample_summary$cancer_type, levels = cancer_levels), expression_category = factor(sample_summary$expression_category, levels = cat_levels)
+  )
+)
+colnames(cat_counts)[3] <- "count"
+cat_counts
+write.csv(cat_counts, "results/expression_category_counts.csv", row.names = FALSE)
+
+overall_counts <- table(factor(sample_summary$expression_category, levels = cat_levels))
+overall_counts
+```
+
+Across all `r nrow(data)` samples for `r top1`, there are `r overall_counts["low"]` samples in `"low"`, `r overall_counts["medium"]` in `"medium"`, and `r overall_counts["high"]` in `"high"`. These cutoffs are programming rules rather than validated biological or clinical boundaries, because baseline expression scales vary across genes and datasets.
