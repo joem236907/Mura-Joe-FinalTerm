@@ -1,0 +1,64 @@
+---
+title: "Cancer data analysis"
+output:
+html_document:
+self_contained: true
+mathjax: null
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+
+library(ggplot2)
+library(class)
+library(caret)
+library(patchwork)
+
+dir.create("results")
+dir.create("figures")
+```
+
+## Part 1: Data Import, Dimensions, and Summaries ##
+```{r}
+data <- read.csv("data/data.csv", row.names = 1)
+labels <- read.csv("data/labels.csv", row.names = 1)
+
+```
+
+```{r Validate}
+ if(!setequal(rownames(data), rownames(labels))) {
+  stop("Sample IDs are missing, duplicated, or mismatched.")
+}
+```
+
+```{r Alignment and Confirmations}
+labels <- labels[rownames(data), , drop = FALSE]
+
+if(!identical(rownames(data), rownames(labels))) {
+  stop("Sample order could not be aligned.")
+}
+
+if(!all(sapply(data, is.numeric))) {
+  stop("Expression values must be numeric.")
+}
+```
+
+```{r Dimensions, structure, and summary counts}
+dim(data)
+str(labels)
+str(data[, 1:5])
+
+nrow(data)
+ncol(data)
+length(unique(labels[, 1]))
+sum(is.na(data))
+sum(is.na(labels[, 1]))
+```
+
+```{r Sample count table}
+counts <- as.data.frame(table(Cancer_Type = labels[, 1]))
+colnames(counts)[2] <- "Count"
+counts
+write.csv(counts, "results/cancer_sample_counts.csv", row.names = FALSE)
+```
+
+The dataset contains `r nrow(data)` samples across `r ncol(data)` expression features and `r length(unique(labels[, 1]))` cancer types, with `r sum(is.na(data))` missing expression values and `r sum(is.na(labels[, 1]))` missing labels. All expression measurements are numeric.
