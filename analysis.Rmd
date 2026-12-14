@@ -1,9 +1,9 @@
 ---
 title: "Cancer data analysis"
 output:
-html_document:
-self_contained: true
-mathjax: null
+  html_document:
+    self_contained: true
+    mathjax: null
 ---
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
@@ -17,7 +17,7 @@ dir.create("results")
 dir.create("figures")
 ```
 
-## Part 1: Data Import, Dimensions, and Summaries ##
+## Part 1: Data Import, Dimensions, and Summaries
 ```{r}
 data <- read.csv("data/data.csv", row.names = 1)
 labels <- read.csv("data/labels.csv", row.names = 1)
@@ -62,3 +62,84 @@ write.csv(counts, "results/cancer_sample_counts.csv", row.names = FALSE)
 ```
 
 The dataset contains `r nrow(data)` samples across `r ncol(data)` expression features and `r length(unique(labels[, 1]))` cancer types, with `r sum(is.na(data))` missing expression values and `r sum(is.na(labels[, 1]))` missing labels. All expression measurements are numeric.
+
+## Part 2: Visualizations with ggplot2 and PCA
+```{r vars}
+gene_vars <- apply(data, 2, var)
+top_genes <- names(gene_vars)[order(gene_vars, decreasing = TRUE)]
+
+top1 <- top_genes[1]
+top2 <- top_genes[2]
+top50 <- top_genes[1:50]
+```
+
+### 2.1 Scatter Plot
+```{r scatter}
+plot_df <- data.frame(
+  Cancer_Type = factor(labels[, 1]),
+  Top1 = data[[top1]],
+  Top2 = data[[top2]]
+)
+
+p_scatter <- ggplot(plot_df, aes(Top1, Top2, color = Cancer_Type)) +
+  geom_point(size = 2, alpha = 0.8) +
+  labs(
+    title = "Expression of Top Two Variable Features",
+    x = top1,
+    y = top2,
+    color = "Cancer Type"
+  ) +
+  theme_minimal()
+
+ggsave("figures/top_two_variable_genes.pdf", p_scatter)
+p_scatter
+```
+
+Using only the top two variable features (`r top1` and `r top2`), the PRAD cancer type separated to the extreme of both axes, while the others overlap heavily at lower expression values. Two features alone are not enough to separate all five cancer types.
+
+### 2.2 Two-Dimensional PCA Plot
+```{r pca}
+pca <- prcomp(
+  data[, top50],
+  center = TRUE,
+  scale. = TRUE
+)
+
+pca_df <- as.data.frame(pca$x)
+pca_df$cancerclass <- labels[rownames(pca_df), 1]
+
+var_exp <- 100 * pca$sdev^2 / sum(pca$sdev^2)
+
+p_pca <- ggplot(pca_df, aes(PC1, PC2, color = cancerclass)) +
+  geom_point(size = 2, alpha = 0.8) +
+  labs(
+    title = "PCA of Top 50 Highest-Variance Features",
+    x = sprintf("PC1 (%.1f%%)", var_exp[1]),
+    y = sprintf("PC2 (%.1f%%)", var_exp[2]),
+    color = "Cancer Type"
+  ) +
+  theme_minimal()
+
+ggsave("figures/pca_cancer_types.pdf", p_pca)
+p_pca
+```
+
+PC1 explains `r sprintf("%.1f", var_exp[1])`% and PC2 explains `r sprintf("%.1f", var_exp[2])`% of the variance across the top 50 variable features. PRAD has the most distinct separation from the rest. KIRC and BRCA are also fairly distinct with only minor overlap. COAD and LUAD have partial overlap but remain distinct in this two-dimensional exploratory projection.
+
+### 2.3 Distribution of One Feature
+```{r boxplot}
+p_box <- ggplot(plot_df, aes(Cancer_Type, Top1, fill = Cancer_Type)) +
+  geom_boxplot() +
+  labs(
+    title = paste("Distribution of", top1, "Expression by Cancer Type"),
+    x = "Cancer Type",
+    y = top1,
+    fill = "Cancer Type"
+  ) +
+  theme_minimal()
+
+ggsave("figures/variable_gene_by_cancer.pdf", p_box)
+p_box
+```
+
+The boxplot shows clear differences in median and interquartile range for `r top1` across cancer types, with PRAD showing much higher median expression while the other four cancer types overlap.
