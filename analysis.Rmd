@@ -13,8 +13,8 @@ library(class)
 library(caret)
 library(patchwork)
 
-dir.create("results")
-dir.create("figures")
+dir.create("results", showWarnings = FALSE)
+dir.create("figures", showWarnings = FALSE)
 ```
 
 ## Part 1: Data Import, Dimensions, and Summaries
@@ -335,3 +335,8 @@ p_combined
 ```
 
 Both the raw (`r sprintf("%.1f%%", 100 * acc_raw)`) and filtered (`r sprintf("%.1f%%", 100 * acc_filt)`) $k$-NN models closely match the actual cancer-type clusters in PC1–PC2 space, confirming that the top 50 variance features preserve nearly all classification signal while removing noise.
+
+## Session Information
+```{r session-info}
+capture.output(sessionInfo(), file = "results/sessionInfo.txt")
+```
