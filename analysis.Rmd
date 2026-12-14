@@ -221,3 +221,117 @@ overall_counts
 ```
 
 Across all `r nrow(data)` samples for `r top1`, there are `r overall_counts["low"]` samples in `"low"`, `r overall_counts["medium"]` in `"medium"`, and `r overall_counts["high"]` in `"high"`. These cutoffs are programming rules rather than validated biological or clinical boundaries, because baseline expression scales vary across genes and datasets.
+
+## Part 4: k-NN Classification with Raw vs. Filtered Data
+
+### 4.1 Shared Train/Test Split
+```{r split}
+set.seed(42)
+train_idx <- createDataPartition(labels[, 1], p = 0.7, list = FALSE)
+
+train_x <- data[train_idx, ]
+test_x <- data[-train_idx, ]
+train_y <- factor(labels[train_idx, 1])
+test_y <- factor(labels[-train_idx, 1], levels = levels(train_y))
+
+split_counts <- data.frame(
+  Cancer_Type = levels(train_y),
+  Train = as.numeric(table(train_y)),
+  Test = as.numeric(table(test_y))
+)
+split_counts
+```
+
+### 4.2 k-NN with Raw and Filtered Features
+```{r Raw model}
+train_sds <- apply(train_x, 2, sd)
+raw_cols <- names(train_sds)[train_sds > 0]
+
+raw_means <- colMeans(train_x[, raw_cols])
+raw_sds <- train_sds[raw_cols]
+
+train_raw <- scale(train_x[, raw_cols], center = raw_means, scale = raw_sds)
+test_raw  <- scale(test_x[, raw_cols], center = raw_means, scale = raw_sds)
+
+set.seed(42)
+pred_raw <- knn(train_raw, test_raw, cl = train_y, k = 5)
+acc_raw <- mean(pred_raw == test_y)
+```
+
+```{r Filtered model}
+train_vars <- apply(train_x[, raw_cols], 2, var)
+filt_cols <- names(sort(train_vars, decreasing = TRUE))[1:50]
+
+filt_means <- colMeans(train_x[, filt_cols])
+filt_sds <- train_sds[filt_cols]
+
+train_filt <- scale(train_x[, filt_cols], center = filt_means, scale = filt_sds)
+test_filt  <- scale(test_x[, filt_cols], center = filt_means, scale = filt_sds)
+
+set.seed(42)
+pred_filt <- knn(train_filt, test_filt, cl = train_y, k = 5)
+acc_filt <- mean(pred_filt == test_y)
+```
+
+``` {r metrics}
+knn_metrics <- data.frame(
+  Model = c("Raw", "Filtered"),
+  n_train = nrow(train_x),
+  n_test = nrow(test_x),
+  n_features = c(length(raw_cols), 50),
+  k = 5,
+  accuracy = c(acc_raw, acc_filt)
+)
+knn_metrics
+write.csv(knn_metrics, "results/knn_raw_vs_filtered_metrics.csv", row.names = FALSE)
+```
+
+``` {r confusion tables}
+cm_raw <- as.data.frame(table(Actual = test_y, Predicted = pred_raw))
+cm_raw$Model <- "Raw"
+
+cm_filt <- as.data.frame(table(Actual = test_y, Predicted = pred_filt))
+cm_filt$Model <- "Filtered"
+
+knn_confusion <- rbind(cm_raw, cm_filt)[, c("Model", "Actual", "Predicted", "Freq")]
+knn_confusion
+write.csv(knn_confusion, "results/knn_raw_vs_filtered_confusion.csv", row.names = FALSE)
+```
+
+Using the same train/test split ensures both models are evaluated on identical test samples, so any difference in accuracy comes from feature selection rather than sample composition. One limitation of a single split is that accuracy depends on one random partition and may vary across different splits.
+
+### 4.3 k-NN Clusters Visualization and Interpretation
+```{r knn_pca, fig.width=12, fig.height=4}
+pca_test <- prcomp(train_filt, center = TRUE, scale. = TRUE)
+test_scores <- as.data.frame(predict(pca_test, newdata = test_filt)[, 1:2])
+test_scores$Actual <- test_y
+test_scores$Raw_Pred <- pred_raw
+test_scores$Filtered_Pred <- pred_filt
+
+p_raw <- ggplot(test_scores, aes(PC1, PC2, color = Raw_Pred)) +
+  geom_point(size = 2, alpha = 0.8) +
+  labs(
+    title = "Raw k-NN Predicted", 
+    color = "Cancer Type") +
+  theme_minimal()
+
+p_filt <- ggplot(test_scores, aes(PC1, PC2, color = Filtered_Pred)) +
+  geom_point(size = 2, alpha = 0.8) +
+  labs(
+    title = "Filtered k-NN Predicted", 
+    color = "Cancer Type") +
+  theme_minimal()
+
+p_actual <- ggplot(test_scores, aes(PC1, PC2, color = Actual)) +
+  geom_point(size = 2, alpha = 0.8) +
+  labs(
+    title = "Actual Cancer Types", 
+    color = "Cancer Type") +
+  theme_minimal()
+
+p_combined <- (p_raw | p_filt | p_actual) + plot_layout(guides = "collect")
+ggsave("figures/knn_pca_comparison.pdf", p_combined, width = 12, height = 4)
+p_combined
+```
+
+Both the raw (`r sprintf("%.1f%%", 100 * acc_raw)`) and filtered (`r sprintf("%.1f%%", 100 * acc_filt)`) $k$-NN models closely match the actual cancer-type clusters in PC1–PC2 space, confirming that the top 50 variance features preserve nearly all classification signal while removing noise.
